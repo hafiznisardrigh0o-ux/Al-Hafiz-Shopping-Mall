@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1a102b"/>
+      <stop offset="100%" stop-color="#0d0816"/>
+    </linearGradient>
+    <linearGradient id="gemGrad" x1="20" y1="18" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ec4899"/>
+      <stop offset="55%" stop-color="#8b5cf6"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bgGrad)"/>
+  <polygon points="64,16 108,48 64,112 20,48" fill="url(#gemGrad)"/>
+  <polygon points="64,16 86,48 64,112 42,48" fill="rgba(255,255,255,0.20)"/>
+  <line x1="20" y1="48" x2="108" y2="48" stroke="rgba(255,255,255,0.70)" stroke-width="4"/>
+  <circle cx="64" cy="50" r="8" fill="#ffffff"/>
+</svg>
