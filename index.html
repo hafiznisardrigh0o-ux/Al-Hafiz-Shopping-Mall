@@ -2,7 +2,7 @@
 <html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="x-build-id" content="v7-sidebar-search-gesture-brand-bg-zip" />
+  <meta name="x-build-id" content="v0.01-clean-live-launch" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#be185d" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2100,6 +2100,52 @@
       font-weight: 800;
       color: var(--success);
     }
+
+    .app-update-banner {
+      position: fixed;
+      top: calc(var(--header-h) + 8px);
+      left: 50%;
+      transform: translateX(-50%) translateY(-160%);
+      width: calc(100% - 24px);
+      max-width: 500px;
+      z-index: 265;
+      background: linear-gradient(135deg, #059669, #0284c7, #7c3aed);
+      color: #ffffff;
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: 0 14px 36px rgba(5, 150, 105, 0.45), 0 0 0 2px rgba(255, 255, 255, 0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.36s cubic-bezier(0.22, 1.25, 0.36, 1), opacity 0.25s ease;
+    }
+    .app-update-banner.show {
+      transform: translateX(-50%) translateY(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .app-update-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .app-update-btn {
+      background: #ffffff;
+      color: #065f46;
+      border: none;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-weight: 900;
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+      flex-shrink: 0;
+    }
+    .app-update-btn:active {
+      transform: scale(0.95);
+    }
+
   </style>
   <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-1123662530436667"
        crossorigin="anonymous"></script>
@@ -2165,6 +2211,19 @@
       <button type="button" class="dhamaka-close" id="closeDhamakaBtn">✕</button>
     </div>
     <div class="dhamaka-msg" id="dhamakaMsg">نئی آفر اور اپڈیٹ آ گئی ہے!</div>
+  </div>
+
+  <div class="app-update-banner" id="appUpdateBanner" role="alert">
+    <div class="app-update-row">
+      <div style="min-width:0;">
+        <div style="font-weight:900;font-size:13.5px;" id="appUpdateTitle">🚀 نئی اپڈیٹ دستیاب ہے! (New Update Available)</div>
+        <div style="font-size:11.5px;opacity:0.95;margin-top:2px;" id="appUpdateDesc">ایپ کا نیا ورژن آ گیا ہے — تازہ ترین فیچرز اور لائیو ڈیٹا کے لیے اپڈیٹ کریں۔</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+        <button type="button" class="app-update-btn" id="triggerUpdateNowBtn">🔄 Update Now</button>
+        <button type="button" class="dhamaka-close" id="dismissUpdateBannerBtn" aria-label="Close">✕</button>
+      </div>
+    </div>
   </div>
 
   <aside class="floating-controls" aria-label="Theme, Search and Language Controls">
@@ -2234,9 +2293,64 @@
 (function () {
       "use strict";
 
+      const CURRENT_APP_VERSION = "0.01";
+      let waitingSwRegistration = null;
+
+      function showAppUpdateBanner(customMsgUr, customMsgEn, versionLabel) {
+        const banner = document.getElementById("appUpdateBanner");
+        const titleEl = document.getElementById("appUpdateTitle");
+        const descEl = document.getElementById("appUpdateDesc");
+        const btnEl = document.getElementById("triggerUpdateNowBtn");
+        if (!banner) return;
+        const isUr = (typeof state !== "undefined" && state.lang === "ur");
+        if (titleEl) {
+          titleEl.textContent = isUr
+            ? `🚀 نئی اپڈیٹ دستیاب ہے! ${versionLabel ? "(" + versionLabel + ")" : ""}`
+            : `🚀 New App Update Available! ${versionLabel ? "(" + versionLabel + ")" : ""}`;
+        }
+        if (descEl) {
+          descEl.textContent = isUr
+            ? (customMsgUr || "نئی اپڈیٹ آ گئی ہے — ابھی Update Now دبائیں تاکہ تازہ ترین تبدیلی لوڈ ہو جائے۔")
+            : (customMsgEn || "A new update has been published — tap Update Now to load the latest changes.");
+        }
+        if (btnEl) {
+          btnEl.textContent = isUr ? "🔄 ابھی اپڈیٹ کریں (Update Now)" : "🔄 Update Now";
+        }
+        banner.classList.add("show");
+      }
+
+      async function executeUpdateNow() {
+        try {
+          if (waitingSwRegistration && waitingSwRegistration.waiting) {
+            waitingSwRegistration.waiting.postMessage({ type: "SKIP_WAITING" });
+          }
+          if ("caches" in window) {
+            const keys = await caches.keys();
+            await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+          }
+        } catch (_) {}
+        const url = new URL(window.location.href);
+        url.searchParams.set("v", String(Date.now()));
+        window.location.replace(url.toString());
+      }
+
       if ("serviceWorker" in navigator) {
         window.addEventListener("load", function () {
           navigator.serviceWorker.register("./sw.js").then(function (reg) {
+            waitingSwRegistration = reg;
+            if (reg.waiting) {
+              showAppUpdateBanner();
+            }
+            reg.addEventListener("updatefound", function () {
+              const newWorker = reg.installing;
+              if (!newWorker) return;
+              newWorker.addEventListener("statechange", function () {
+                if (newWorker.state === "installed" && navigator.serviceWorker.controller) {
+                  waitingSwRegistration = reg;
+                  showAppUpdateBanner();
+                }
+              });
+            });
             if (reg && typeof reg.update === "function") {
               reg.update().catch(function () {});
             }
@@ -2355,7 +2469,7 @@
         verificationPin: "7860",
         shopRequestCounter: 0,
         webhookUrl: "/.netlify/functions/notify-whatsapp",
-        requireShopPin: true,
+        requireShopPin: false,
         adminPin: ""
       };
 
@@ -2457,7 +2571,20 @@
         }
       }
 
-      const CLEAN_BUILD_KEY = "ahsm_v7_clean_live_initialized";
+      const CLEAN_BUILD_KEY = "ahsm_v0_01_clean_live_initialized";
+      function deduplicateById(arr) {
+        if (!Array.isArray(arr)) return [];
+        const seen = new Set();
+        const out = [];
+        for (let i = 0; i < arr.length; i++) {
+          const item = arr[i];
+          if (!item || !item.id || seen.has(item.id)) continue;
+          seen.add(item.id);
+          out.push(item);
+        }
+        return out;
+      }
+
       function ensureMultiStoreSeeded() {
         const cleanDone = Boolean(loadState(CLEAN_BUILD_KEY, false));
         if (!cleanDone) {
@@ -2477,8 +2604,8 @@
           saveState("ahsm_live_cart_feed", state.liveCartFeed);
           saveState(CLEAN_BUILD_KEY, true);
         }
-        state.shops = (Array.isArray(state.shops) ? state.shops : []).map((s) => (s.storeId ? s : { ...s, storeId: "fashion" }));
-        state.products = (Array.isArray(state.products) ? state.products : []).map((p) => {
+        state.shops = deduplicateById(Array.isArray(state.shops) ? state.shops : []).map((s) => (s.storeId ? s : { ...s, storeId: "fashion" }));
+        state.products = deduplicateById(Array.isArray(state.products) ? state.products : []).map((p) => {
           if (p.storeId) return p;
           const sh = state.shops.find((x) => x.id === p.shopId);
           return { ...p, storeId: (sh && sh.storeId) || "fashion" };
@@ -2844,6 +2971,29 @@
         };
       }
       let draftShopImages = ["", ""];
+      let draftShopForm = {
+        en: "",
+        ur: "",
+        ownerPhone: "",
+        whatsapp: "",
+        cat: "",
+        pin: ""
+      };
+      function saveDraftShopFromDom() {
+        if (!document.getElementById("addShopForm") || state.editingShopId) return;
+        draftShopForm = {
+          en: document.getElementById("newShopEn")?.value ?? draftShopForm.en,
+          ur: document.getElementById("newShopUr")?.value ?? draftShopForm.ur,
+          ownerPhone: document.getElementById("newShopPhone")?.value ?? draftShopForm.ownerPhone,
+          whatsapp: document.getElementById("newShopWhatsapp")?.value ?? draftShopForm.whatsapp,
+          cat: document.getElementById("newShopCat")?.value ?? draftShopForm.cat,
+          pin: document.getElementById("newShopPin")?.value ?? draftShopForm.pin
+        };
+      }
+      function resetDraftShopForm() {
+        draftShopForm = { en: "", ur: "", ownerPhone: "", whatsapp: "", cat: "", pin: "" };
+        draftShopImages = ["", ""];
+      }
       let quickViewSlideTimer = null;
 
       function stopQuickViewSlideshow() {
@@ -2866,7 +3016,12 @@
 
       let ahsmFirestoreDb = null;
       let isApplyingCloudSnapshot = false;
+      let isSubmittingShopOrItem = false;
+      let lastShopOrItemSubmitAt = 0;
       let cloudSyncTimer = null;
+      let hasLoadedInitialCloudSnapshot = false;
+      let localMutationTimestamp = Number(loadState("ahsm_local_mutation_ts", 0)) || 0;
+      let lastSeenBroadcastUpdateId = loadState("ahsm_seen_update_id", "");
 
       function shrinkBase64IfNeeded(dataUrl) {
         return new Promise(function (resolve) {
@@ -2930,17 +3085,22 @@
         if (incomingRev && incomingRev === lastLocalPushRev) return false;
         if (incomingRev && incomingRev === lastSeenCloudRev) return false;
 
+        const cloudTs = Number(cloud.mutationTs || 0);
+        if (hasLoadedInitialCloudSnapshot && cloudTs > 0 && localMutationTimestamp > cloudTs) {
+          return false;
+        }
+
         isApplyingCloudSnapshot = true;
         let changed = false;
         try {
           if (Array.isArray(cloud.shops)) {
-            state.shops = cloud.shops.slice();
+            state.shops = deduplicateById(cloud.shops);
             ensureMultiStoreSeeded();
             saveState("ahsm_shops", state.shops);
             changed = true;
           }
           if (Array.isArray(cloud.products)) {
-            state.products = cloud.products.slice();
+            state.products = deduplicateById(cloud.products);
             ensureMultiStoreSeeded();
             saveState("ahsm_products", state.products);
             changed = true;
@@ -2960,6 +3120,16 @@
             saveState("ahsm_region_label", state.regionLabel);
           }
 
+          if (cloud.appUpdate && cloud.appUpdate.id && cloud.appUpdate.id !== lastSeenBroadcastUpdateId) {
+            lastSeenBroadcastUpdateId = cloud.appUpdate.id;
+            saveState("ahsm_seen_update_id", lastSeenBroadcastUpdateId);
+            showAppUpdateBanner(
+              cloud.appUpdate.msgUr || "",
+              cloud.appUpdate.msgEn || "",
+              cloud.appUpdate.version || ""
+            );
+          }
+
           const validShopIds = new Set(state.shops.map(function (s) { return s.id; }));
           const validProdIds = new Set(state.products.map(function (p) { return p.id; }));
           if (state.selectedShopId !== "all" && !validShopIds.has(state.selectedShopId)) {
@@ -2975,6 +3145,7 @@
           saveState("ahsm_cart", state.cart);
 
           if (incomingRev) lastSeenCloudRev = incomingRev;
+          hasLoadedInitialCloudSnapshot = true;
 
           if (changed) {
             if (isUserTypingInForm()) {
@@ -2992,9 +3163,12 @@
         return changed;
       }
 
-      async function syncToFirestoreNow(changeNote) {
+      async function syncToFirestoreNow(changeNote, appUpdateObj) {
         if (isApplyingCloudSnapshot) return;
-        const revId = String(Date.now()) + "-" + Math.random().toString(36).slice(2, 7);
+        const nowTs = Date.now();
+        localMutationTimestamp = nowTs;
+        saveState("ahsm_local_mutation_ts", localMutationTimestamp);
+        const revId = String(nowTs) + "-" + Math.random().toString(36).slice(2, 7);
         lastLocalPushRev = revId;
         try {
           const { safeShops, safeProducts } = await prepareCloudSafeCollections();
@@ -3005,9 +3179,13 @@
             liveCartFeed: state.liveCartFeed,
             regionLabel: state.regionLabel,
             rev: revId,
+            mutationTs: nowTs,
             changeNote: changeNote || "",
             updatedAt: new Date().toISOString()
           };
+          if (appUpdateObj) {
+            payload.appUpdate = appUpdateObj;
+          }
           const approxBytes = JSON.stringify(payload).length;
           if (approxBytes > 900000) {
             payload.products = safeProducts.map(function (p) {
@@ -3023,7 +3201,7 @@
             try { liveBroadcastChannel.postMessage(payload); } catch (_) {}
           }
           if (ahsmFirestoreDb) {
-            await ahsmFirestoreDb.collection("mallData").doc("state").set(payload);
+            await ahsmFirestoreDb.collection("mallData").doc("state").set(payload, { merge: false });
           }
         } catch (err) {
           console.warn("Cloud sync retry needed:", err);
@@ -3033,12 +3211,17 @@
       function scheduleFirestoreSync(changeNote) {
         if (isApplyingCloudSnapshot) return;
         clearTimeout(cloudSyncTimer);
-        cloudSyncTimer = setTimeout(function () {
-          syncToFirestoreNow(changeNote || "");
-        }, 80);
+        syncToFirestoreNow(changeNote || "");
       }
 
       function initFirebaseCloudSync() {
+        try {
+          const savedPending = loadState("ahsm_pending_shop", null);
+          if (savedPending && !state.pendingNewShop) {
+            state.pendingNewShop = savedPending;
+          }
+        } catch (_) {}
+
         try {
           if (liveBroadcastChannel) {
             liveBroadcastChannel.onmessage = function (ev) {
@@ -3071,22 +3254,51 @@
             ahsmFirestoreDb.enablePersistence({ synchronizeTabs: true }).catch(function () {});
           } catch (_) {}
 
+          ahsmFirestoreDb.collection("mallData").doc("state").get({ source: "server" })
+            .then(function (snap) {
+              if (snap && snap.exists) {
+                applyIncomingLivePayload(snap.data() || {}, false);
+              }
+              hasLoadedInitialCloudSnapshot = true;
+            })
+            .catch(function () {
+              hasLoadedInitialCloudSnapshot = true;
+            });
+
           ahsmFirestoreDb.collection("mallData").doc("state").onSnapshot(
             { includeMetadataChanges: false },
             function (doc) {
               if (!doc.exists) return;
+              if (doc.metadata && doc.metadata.fromCache && !hasLoadedInitialCloudSnapshot) return;
               applyIncomingLivePayload(doc.data() || {}, false);
             },
             function () {}
           );
 
+          
+          document.addEventListener("input", function (ev) {
+            if (!ev.target || !state.pendingNewShop) return;
+            if (ev.target.id === "verifyNewShopPinInput" || ev.target.id === "verifyNewShopPinInputSk") {
+              state.pendingNewShop.draftPinInput = ev.target.value;
+              syncPendingVerificationState();
+            }
+          });
+
           document.addEventListener("focusout", function () {
             saveDraftItemFromDom();
+            saveDraftShopFromDom();
             if (pendingCloudRender && !isUserTypingInForm()) {
               pendingCloudRender = false;
               renderMain(true);
             }
           });
+        } catch (_) {}
+      }
+
+      
+      function syncPendingVerificationState() {
+        try {
+          saveState("ahsm_pending_shop", state.pendingNewShop || null);
         } catch (_) {}
       }
 
@@ -3104,6 +3316,7 @@
         saveState("ahsm_orders", state.orders);
         saveState("ahsm_live_cart_feed", state.liveCartFeed);
         saveState("ahsm_pending_shop", state.pendingNewShop);
+        syncPendingVerificationState();
         scheduleFirestoreSync(state.lang === "ur" ? "🔄 لائیو اپ ڈیٹ موصول ہوئی!" : "🔄 Live store update received!");
       }
 
@@ -3112,9 +3325,7 @@
       }
 
       function getShopById(id) {
-        return state.shops.find((s) => s.id === id) || getStoreShops()[0] || state.shops[0] || {
-          id: "s01", num: "01", en: "General Mall Store", ur: "جنرل مال اسٹور", online: true, pin: ""
-        };
+        return state.shops.find((s) => s.id === id) || getStoreShops()[0] || state.shops[0] || null;
       }
 
       function isShopUnlockedByPin(shop) {
@@ -3347,26 +3558,41 @@
         const waPhone = getOwnerWhatsAppPhone();
         const meta = pinMeta || computeAlternatingPhonePin(phoneNumber, 1);
         const isUrdu = (state && state.lang === "ur");
+        const maskedPin = "****";
         const text = isUrdu
           ? (
-              `السلام علیکم حافظ صاحب،\n` +
-              `*الحافظ شاپنگ مال — نئی شاپ سائن اپ و پرمیشن کی درخواست*\n` +
-              `🔢 درخواست نمبر: *کسٹمر #${meta.requestIndex}*\n` +
-              `🏬 شاپ: *${shopLabel || "نئی شاپ"}*\n` +
-              `📂 کیٹیگری: ${shopCat || "عام"}\n` +
-              `📞 فون نمبر: *${phoneNumber || "—"}*\n` +
-              `🔑 ویریفیکیشن پن: *${otpCode}*\n` +
-              `مہربانی کر کے آپ اس درخواست کو دیکھ لیں، ویریفیکیشن پن آپ کو تھوڑی دیر میں مل جائے گا۔`
+              `السلام علیکم حافظ صاحب،
+` +
+              `*الحافظ شاپنگ مال — نئی شاپ سائن اپ و پرمیشن کی درخواست*
+` +
+              `🔢 درخواست نمبر: *کسٹمر #${meta.requestIndex}*
+` +
+              `🏬 شاپ: *${shopLabel || "نئی شاپ"}*
+` +
+              `📂 کیٹیگری: ${shopCat || "عام"}
+` +
+              `📞 فون نمبر: *${phoneNumber || "—"}*
+` +
+              `🔒 ویریفیکیشن پن: *${maskedPin} (پوشیدہ)*
+` +
+              `پن کوڈ اس میسج میں ظاہر نہیں کیا گیا؛ ایڈمن کے پاس موجود ہے۔`
             )
           : (
-              `Assalam-o-Alaikum Hafiz Sahab,\n` +
-              `*Al Hafiz Shopping Mall - New Shop Signup & Permission Request*\n` +
-              `Request No: *Customer #${meta.requestIndex}*\n` +
-              `Shop: *${shopLabel || "New Shop"}*\n` +
-              `Category: ${shopCat || "General"}\n` +
-              `Phone: *${phoneNumber || "—"}*\n` +
-              `Verification PIN: *${otpCode}*\n` +
-              `Please review this request, you will receive the verification PIN shortly.`
+              `Assalam-o-Alaikum Hafiz Sahab,
+` +
+              `*Al Hafiz Shopping Mall - New Shop Signup & Permission Request*
+` +
+              `Request No: *Customer #${meta.requestIndex}*
+` +
+              `Shop: *${shopLabel || "New Shop"}*
+` +
+              `Category: ${shopCat || "General"}
+` +
+              `Phone: *${phoneNumber || "—"}*
+` +
+              `Verification PIN: *${maskedPin} (Hidden)*
+` +
+              `PIN code is hidden in this message and held by Admin.`
             );
         const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
         try {
@@ -3899,7 +4125,7 @@
               <span class="pill-tag" id="adminGeneratedPinPreview">${state.lang === "ur" ? ("🔒 کسٹمر #" + escapeHtml(String((state.pendingNewShop && state.pendingNewShop.requestIndex) || "")) + " • پن صرف ایڈمن کے پاس ہے") : ("🔒 Customer #" + escapeHtml(String((state.pendingNewShop && state.pendingNewShop.requestIndex) || "")) + " • PIN Held by Admin")}</span>
             </div>
             <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-              <input type="text" id="verifyNewShopPinInput" placeholder="${state.lang === "ur" ? "ایڈمن سے ملی ویریفیکیشن پن لکھیں" : "Enter verification PIN from Admin"}" style="flex:1;min-width:140px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);" />
+              <input type="text" id="verifyNewShopPinInput" value="${escapeAttr((state.pendingNewShop && state.pendingNewShop.draftPinInput) || "")}" placeholder="${state.lang === "ur" ? "ایڈمن سے ملی ویریفیکیشن پن لکھیں" : "Enter verification PIN from Admin"}" style="flex:1;min-width:140px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);" />
               <button type="button" class="btn btn-primary btn-sm" id="confirmNewShopPinBtn">
                 ${state.lang === "ur" ? "پن تصدیق اور شاپ ایڈ کریں" : "Verify & Add Shop"}
               </button>
@@ -4159,7 +4385,10 @@
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                 <span class="pill-tag">${activeCount} / ${storeShops.length} ${t().onlineLbl}</span>
                 <button type="button" class="btn btn-sm btn-soft" id="forceCloudSyncBtn" title="Sync to all customers">
-                  ☁️ ${state.lang === "ur" ? "کسٹمرز تک لائیو سنک" : "Live Cloud Sync"}
+                  ☁️ ${state.lang === "ur" ? "لائیو ڈیٹا سنک" : "Live Sync"}
+                </button>
+                <button type="button" class="btn btn-sm btn-primary" id="broadcastAppUpdateBtn" title="Send Update Now prompt to all customers">
+                  🚀 ${state.lang === "ur" ? "سب کو Update Now بھیجیں" : "Push Update Now"}
                 </button>
                 ${hasAdminPin ? `<button type="button" class="btn btn-sm btn-outline" id="lockAdminPinBtn">🔒 ${state.lang === "ur" ? "لاک کریں" : "Lock Hub"}</button>` : ""}
               </div>
@@ -4641,7 +4870,7 @@
               <span class="pill-tag">${state.lang === "ur" ? "🔒 پن خفیہ ہے • ایڈمن کو بھیجی جا چکی ہے" : "🔒 PIN Hidden • Dispatched to Admin"}</span>
             </div>
             <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
-              <input type="text" id="verifyNewShopPinInputSk" placeholder="${state.lang === "ur" ? "ویریفیکیشن پن لکھیں" : "Enter verification PIN"}" style="flex:1;min-width:140px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);" />
+              <input type="text" id="verifyNewShopPinInputSk" value="${escapeAttr((state.pendingNewShop && state.pendingNewShop.draftPinInput) || "")}" placeholder="${state.lang === "ur" ? "ویریفیکیشن پن لکھیں" : "Enter verification PIN"}" style="flex:1;min-width:140px;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);" />
               <button type="button" class="btn btn-primary btn-sm" id="confirmNewShopPinBtnSk">
                 ${state.lang === "ur" ? "پن تصدیق اور شاپ ایڈ کریں" : "Verify & Add Shop"}
               </button>
@@ -4672,27 +4901,27 @@
               <form id="addShopForm" style="margin-top:10px;">
                 <div class="field">
                   <label>${state.lang === "ur" ? "دکان کا نام (انگریزی)" : "Shop Name (English)"}</label>
-                  <input type="text" id="newShopEn" required value="${escapeAttr(editShopObj ? editShopObj.en : "")}" placeholder="e.g. Al Hafiz Mobile Plaza" />
+                  <input type="text" id="newShopEn" required value="${escapeAttr(editShopObj ? editShopObj.en : draftShopForm.en)}" placeholder="e.g. Al Hafiz Mobile Plaza" />
                 </div>
                 <div class="field">
                   <label>${state.lang === "ur" ? "دکان کا نام (اردو)" : "Shop Name (Urdu)"}</label>
-                  <input type="text" id="newShopUr" value="${escapeAttr(editShopObj ? editShopObj.ur : "")}" placeholder="مثلاً الحافظ موبائل پلازہ" />
+                  <input type="text" id="newShopUr" value="${escapeAttr(editShopObj ? editShopObj.ur : draftShopForm.ur)}" placeholder="مثلاً الحافظ موبائل پلازہ" />
                 </div>
                 <div class="field">
                   <label>${state.lang === "ur" ? "شاپ والے کا فون نمبر (ویریفیکیشن کے لیے)" : "Shop Owner Phone (For Verification)"}</label>
-                  <input type="tel" id="newShopPhone" value="${escapeAttr(editShopObj ? (editShopObj.ownerPhone || "") : "")}" placeholder="03XX-XXXXXXX" />
+                  <input type="tel" id="newShopPhone" value="${escapeAttr(editShopObj ? (editShopObj.ownerPhone || "") : draftShopForm.ownerPhone)}" placeholder="03XX-XXXXXXX" />
                 </div>
                 <div class="field">
                   <label>${state.lang === "ur" ? "شاپ آرڈر الرٹ واٹس ایپ نمبر (اختیاری)" : "Shop Order Alert WhatsApp (Optional)"}</label>
-                  <input type="tel" id="newShopWhatsapp" value="${escapeAttr(editShopObj ? (editShopObj.whatsapp || "") : "")}" placeholder="923013484854" />
+                  <input type="tel" id="newShopWhatsapp" value="${escapeAttr(editShopObj ? (editShopObj.whatsapp || "") : draftShopForm.whatsapp)}" placeholder="923013484854" />
                 </div>
                 <div class="field">
                   <label>${state.lang === "ur" ? "کیٹیگری / تخصص" : "Specialty / Category"}</label>
-                  <input type="text" id="newShopCat" required value="${escapeAttr(editShopObj ? (state.lang === "ur" ? editShopObj.catUr : editShopObj.catEn) : "")}" placeholder="e.g. Smartphones & Accessories" />
+                  <input type="text" id="newShopCat" required value="${escapeAttr(editShopObj ? (state.lang === "ur" ? editShopObj.catUr : editShopObj.catEn) : draftShopForm.cat)}" placeholder="e.g. Smartphones & Accessories" />
                 </div>
                 <div class="field">
                   <label>${state.lang === "ur" ? "شاپ کی اپنی PIN (لازمی — آئٹمز یا شاپ میں تبدیلی کے وقت یہی PIN لگے گی)" : "Shop Owner PIN (Required — needed later when editing/changing shop items)"}</label>
-                  <input type="text" id="newShopPin" required value="${escapeAttr(editShopObj ? (editShopObj.pin || "") : "")}" placeholder="e.g. 1234" />
+                  <input type="text" id="newShopPin" required value="${escapeAttr(editShopObj ? (editShopObj.pin || "") : draftShopForm.pin)}" placeholder="e.g. 1234" />
                 </div>
                 <div class="field">
                   <label>${state.lang === "ur" ? "شاپ کی تصاویر (کم از کم 1 تصویر لازمی ہے)" : "Shop Images (At least 1 photo required)"}</label>
@@ -4829,7 +5058,7 @@
               </div>
               <div style="margin-bottom:10px;font-size:11.5px;">
                 <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;">
-                  <input type="checkbox" id="contribRequirePin" ${c.requireShopPin !== false ? "checked" : ""} />
+                  <input type="checkbox" id="contribRequirePin" ${c.requireShopPin === true ? "checked" : ""} />
                   <span>${state.lang === "ur" ? "ہر نئی شاپ ایڈ کرتے وقت پن ویریفکیشن لازمی رکھیں" : "Require PIN verification when adding any new shop"}</span>
                 </label>
               </div>
@@ -5030,10 +5259,43 @@
         const toggleContribBtn = document.getElementById("toggleContributorBtn");
         const contribForm = document.getElementById("contributorForm");
 
+        const broadcastAppUpdateBtn = document.getElementById("broadcastAppUpdateBtn");
+        if (broadcastAppUpdateBtn) {
+          broadcastAppUpdateBtn.addEventListener("click", async function () {
+            const customNote = window.prompt(
+              state.lang === "ur"
+                ? "کسٹمرز کو کیا اپڈیٹ میسج دکھانا ہے؟ (خالی چھوڑیں تو ڈیفالٹ میسج جائے گا)"
+                : "Enter update note for customers (leave blank for default):",
+              state.lang === "ur"
+                ? "نئی شاپس، نئی آئٹمز اور تیز رفتار لائیو اپڈیٹ آ گئی ہے!"
+                : "New shops, fresh items, and live improvements are now available!"
+            );
+            if (customNote === null) return;
+            const updatePayload = {
+              id: "upd_" + Date.now(),
+              version: "v" + new Date().toISOString().slice(2, 10).replace(/-/g, "."),
+              msgUr: customNote.trim() || "نئی اپڈیٹ آ گئی ہے — ابھی Update Now دبائیں!",
+              msgEn: customNote.trim() || "A new update is live — tap Update Now!",
+              createdAt: new Date().toISOString()
+            };
+            lastSeenBroadcastUpdateId = updatePayload.id;
+            saveState("ahsm_seen_update_id", lastSeenBroadcastUpdateId);
+            await syncToFirestoreNow(
+              state.lang === "ur" ? "🚀 ایپ کی نئی اپڈیٹ پبلش کر دی گئی!" : "🚀 New App Update Published!",
+              updatePayload
+            );
+            showToast(
+              state.lang === "ur"
+                ? "🚀 تمام کسٹمرز کے پاس Update Now کا نوٹیفکیشن بھیج دیا گیا!"
+                : "🚀 Update Now prompt sent to all customers!"
+            );
+          });
+        }
+
         if (forceCloudSyncBtn) {
           forceCloudSyncBtn.addEventListener("click", async function () {
             persistAll();
-            await syncToFirestoreNow();
+            await syncToFirestoreNow(state.lang === "ur" ? "✅ لائیو ڈیٹا اپڈیٹ ہو گیا!" : "✅ Live data synced!");
             hideShopkeeperButtonAuto();
             if (state.tab === "shopkeeper") {
               state.tab = "market";
@@ -5043,8 +5305,8 @@
             }
             showToast(
               state.lang === "ur"
-                ? "✅ شاپس اور آئٹمز سنک ہو گئے اور شاپ کیپر بٹن خود بخود چھپ گیا!"
-                : "✅ Synced & Shopkeeper button auto-hidden!"
+                ? "✅ شاپس اور آئٹمز لائیو سنک ہو گئے!"
+                : "✅ Shops & items synced live!"
             );
           });
         }
@@ -5099,7 +5361,7 @@
         if (cancelEditShopBtn) {
           cancelEditShopBtn.addEventListener("click", function () {
             state.editingShopId = "";
-            draftShopImages = ["", ""];
+            resetDraftShopForm();
             renderMain();
           });
         }
@@ -5214,6 +5476,7 @@
             const slot = Number(this.getAttribute("data-slot"));
             const file = this.files && this.files[0];
             if (!file) return;
+            saveDraftShopFromDom();
             try {
               const dataUrl = await readAndCompressImageFile(file, 360, 0.50);
               if (state.editingShopId) {
@@ -5237,6 +5500,13 @@
         if (prodForm) {
           prodForm.addEventListener("submit", function (e) {
             e.preventDefault();
+            const nowSubmit = Date.now();
+            if (isSubmittingShopOrItem || (nowSubmit - lastShopOrItemSubmitAt) < 1200) {
+              return;
+            }
+            isSubmittingShopOrItem = true;
+            lastShopOrItemSubmitAt = nowSubmit;
+            setTimeout(function () { isSubmittingShopOrItem = false; }, 1300);
             const shopId = document.getElementById("skShopSelect").value;
             const shopObj = getShopById(shopId);
             if (!isShopUnlockedByPin(shopObj)) {
@@ -5355,6 +5625,13 @@
         if (shopForm) {
           shopForm.addEventListener("submit", function (e) {
             e.preventDefault();
+            const nowSubmit = Date.now();
+            if (isSubmittingShopOrItem || (nowSubmit - lastShopOrItemSubmitAt) < 1200) {
+              return;
+            }
+            isSubmittingShopOrItem = true;
+            lastShopOrItemSubmitAt = nowSubmit;
+            setTimeout(function () { isSubmittingShopOrItem = false; }, 1300);
             const en = document.getElementById("newShopEn").value.trim();
             const ur = (document.getElementById("newShopUr").value.trim() || en);
             const ownerPhone = (document.getElementById("newShopPhone")?.value || "").trim();
@@ -5442,9 +5719,9 @@
               pinRuleLabelEn: pinMeta.ruleLabelEn
             };
 
-            if (c.requireShopPin !== false) {
+            if (c.requireShopPin === true) {
               state.pendingNewShop = pendingPayload;
-              draftShopImages = ["", ""];
+              resetDraftShopForm();
               state.tab = "cart";
               persistAll();
               renderMain();
@@ -5475,9 +5752,10 @@
             if (shopPin && !state.unlockedShopIds.includes(newShopId)) {
               state.unlockedShopIds.push(newShopId);
             }
-            draftShopImages = ["", ""];
+            resetDraftShopForm();
             hideShopkeeperButtonAuto();
             persistAll();
+            syncToFirestoreNow(state.lang === "ur" ? `🏬 نئی شاپ لائیو آ گئی: ${ur}` : `🏬 New Shop Live: ${en}`);
             renderMain();
             triggerDhamakaFlash(
               state.lang === "ur" ? "🏬 نئی شاپ اوپن ہو گئی!" : "🏬 New Shop Opened!",
@@ -6048,6 +6326,21 @@ const searchBtn = document.getElementById("floatingSearchBtn");
           if (b) b.classList.remove("show");
         });
 
+        const triggerUpdateNowBtn = document.getElementById("triggerUpdateNowBtn");
+        if (triggerUpdateNowBtn) {
+          triggerUpdateNowBtn.addEventListener("click", function () {
+            executeUpdateNow();
+          });
+        }
+
+        const dismissUpdateBannerBtn = document.getElementById("dismissUpdateBannerBtn");
+        if (dismissUpdateBannerBtn) {
+          dismissUpdateBannerBtn.addEventListener("click", function () {
+            const b = document.getElementById("appUpdateBanner");
+            if (b) b.classList.remove("show");
+          });
+        }
+
         document.querySelectorAll(".nav-item").forEach((btn) => {
           btn.addEventListener("click", function () {
             closeDiamondSecretMenu();
@@ -6184,8 +6477,9 @@ const searchBtn = document.getElementById("floatingSearchBtn");
             }
             hideShopkeeperButtonAuto();
             persistAll();
+            syncToFirestoreNow(state.lang === "ur" ? "🗑️ شاپ ریموو کر دی گئی" : "🗑️ Shop removed");
             renderMain();
-            showToast(state.lang === "ur" ? "شاپ ریموو کر دی گئی" : "Shop removed");
+            showToast(state.lang === "ur" ? "شاپ مستقل طور پر ریموو کر دی گئی" : "Shop permanently removed");
           } else if (action === "editShop") {
             const shopId = target.getAttribute("data-shop-id");
             const shObj = state.shops.find((s) => s.id === shopId);
@@ -6243,8 +6537,9 @@ const searchBtn = document.getElementById("floatingSearchBtn");
             state.cart = state.cart.filter((c) => c.productId !== id);
             hideShopkeeperButtonAuto();
             persistAll();
+            syncToFirestoreNow(state.lang === "ur" ? "🗑️ آئٹم ریموو کر دی گئی" : "🗑️ Item removed");
             renderMain();
-            showToast(state.lang === "ur" ? "آئٹم ریموو کر دی گئی" : "Item removed");
+            showToast(state.lang === "ur" ? "آئٹم مستقل طور پر ریموو کر دی گئی" : "Item permanently removed");
           } else if (action === "unlockShopPin") {
             const shopId = target.getAttribute("data-shop-id");
             const shObj = state.shops.find((s) => s.id === shopId);
@@ -6366,15 +6661,67 @@ const searchBtn = document.getElementById("floatingSearchBtn");
         if (el) el.textContent = formatCountdown(state.flashSeconds);
       }, 1000);
 
+      
+      const APP_RELEASE_TAG = "v0.01";
+      function triggerQuickAddShopFromEmpty() {
+        state.activeTab = "shopkeeper";
+        state.skSubTab = "shops";
+        state.adminUnlocked = true;
+        renderMain();
+        setTimeout(() => {
+          const el = document.getElementById("newShopNameEn") || document.getElementById("newShopNameUr") || document.getElementById("shopkeeperPanelRoot");
+          if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 80);
+      }
+      function resetV001CleanTestData() {
+        if (!confirm(state.lang === "ur" ? "کیا آپ تمام ٹیسٹ شاپس، آئٹمز اور آرڈرز صاف کر کے بالکل v0.00 خالی اسٹیٹ میں جانا چاہتے ہیں؟" : "Clear all test shops, items, and orders back to a clean v0.00 empty state?")) return;
+        state.shops = [];
+        state.products = [];
+        state.cart = [];
+        state.wishlist = [];
+        state.recent = [];
+        state.orders = [];
+        state.liveCartFeed = [];
+        state.selectedShopId = "all";
+        persistAll();
+        syncToFirestoreNow("v0.00 Clean State Reset");
+        renderMain();
+        showToast(state.lang === "ur" ? "✅ v0.00 کلین اسٹیٹ ری سیٹ ہو گئی" : "✅ Reset to clean v0.00 state");
+      }
+
+      
+      function renderEmptyMallBannerHtml() {
+        const isUr = state.lang === "ur";
+        return `
+          <div class="panel-card" style="margin:14px 0;padding:22px 18px;text-align:center;border:1px dashed rgba(190,24,93,0.35);border-radius:18px;">
+            <div style="font-size:34px;margin-bottom:8px;">🏬</div>
+            <div style="display:inline-block;padding:3px 10px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(190,24,93,0.12);color:var(--primary);margin-bottom:8px;">
+              Version v0.00 • Ready for Live Testing
+            </div>
+            <h3 style="margin:4px 0 6px;font-size:18px;">
+              ${isUr ? "الحافظ شاپنگ مال — لائیو لانچ کے لیے تیار" : "Al Hafiz Shopping Mall — Ready for Live Launch"}
+            </h3>
+            <p style="margin:0 auto 14px;max-width:520px;font-size:13px;color:var(--muted);line-height:1.6;">
+              ${isUr
+                ? "اس وقت کوئی ڈیفالٹ شاپ موجود نہیں ہے۔ آپ شاپ کیپر پینل سے پہلی شاپ شامل کر کے رئیل ٹائم لائیو ٹیسٹنگ شروع کر سکتے ہیں۔"
+                : "No default shops are preloaded. Add your first shop from the Shopkeeper panel to begin live real-time testing."}
+            </p>
+            <button type="button" class="btn-primary" onclick="triggerQuickAddShopFromEmpty()" style="padding:10px 18px;border-radius:12px;font-weight:700;cursor:pointer;">
+              ${isUr ? "➕ پہلی شاپ شامل کریں (Add Shop)" : "➕ Add First Shop"}
+            </button>
+          </div>
+        `;
+      }
+
+      
+      window.triggerQuickAddShopFromEmpty = triggerQuickAddShopFromEmpty;
+      window.resetV001CleanTestData = resetV001CleanTestData;
+
       initFirebaseCloudSync();
       purgeUndeliverableOrdersState();
       attachEvents();
       renderMain();
-      window.addEventListener("beforeunload", function () {
-        if (state.shops.length || state.products.length || state.orders.length) {
-          syncToFirestoreNow("");
-        }
-      });
+
     })();
   </script>
 </body>

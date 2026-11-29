@@ -1,53 +1,64 @@
-const CACHE_NAME = "ahsm-mall-cache-v0.1";
+const CACHE_VERSION = "ahsm-cache-v0.01";
+const APP_VERSION = "0.01";
 const CORE_ASSETS = [
   "./",
   "./index.html",
-  "./manifest.json",
-  "./icon.svg"
+  "./manifest.json"
 ];
 
-self.addEventListener("install", function (event) {
+self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(function (cache) {
-      return cache.addAll(CORE_ASSETS).catch(function () {});
-    })
+    caches.open(CACHE_VERSION).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
   );
   self.skipWaiting();
 });
 
-self.addEventListener("message", function (event) {
-  if (event && event.data && event.data.type === "SKIP_WAITING") {
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(
+        keys
+          .filter((key) => key.startsWith("ahsm-cache-") && key !== CACHE_VERSION)
+          .map((key) => caches.delete(key))
+      )
+    ).then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
 });
 
-self.addEventListener("activate", function (event) {
-  event.waitUntil(
-    caches.keys().then(function (keys) {
-      return Promise.all(
-        keys.filter(function (k) { return k !== CACHE_NAME; }).map(function (k) { return caches.delete(k); })
-      );
-    }).then(function () {
-      return self.clients.claim();
-    })
-  );
-});
-
-self.addEventListener("fetch", function (event) {
+self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) return;
+
+  if (event.request.mode === "navigate" || reqUrl.pathname.endsWith(".html") || reqUrl.pathname === "/") {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkRes) => {
+          const copy = networkRes.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          return networkRes;
+        })
+        .catch(() => caches.match(event.request).then((cached) => cached || caches.match("./index.html")))
+    );
+    return;
+  }
+
   event.respondWith(
-    fetch(event.request).then(function (response) {
-      if (response && response.status === 200 && response.type === "basic") {
-        const clone = response.clone();
-        caches.open(CACHE_NAME).then(function (cache) {
-          cache.put(event.request, clone).catch(function () {});
-        });
-      }
-      return response;
-    }).catch(function () {
-      return caches.match(event.request).then(function (cached) {
-        return cached || caches.match("./index.html");
-      });
+    caches.match(event.request).then((cached) => {
+      const fetchPromise = fetch(event.request)
+        .then((networkRes) => {
+          const copy = networkRes.clone();
+          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, copy)).catch(() => {});
+          return networkRes;
+        })
+        .catch(() => cached);
+      return cached || fetchPromise;
     })
   );
 });
