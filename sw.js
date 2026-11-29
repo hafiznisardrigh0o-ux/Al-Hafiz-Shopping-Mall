@@ -1,4 +1,4 @@
-const CACHE_NAME = "ahsm-mall-cache-v7";
+const CACHE_NAME = "ahsm-mall-cache-v0.1";
 const CORE_ASSETS = [
   "./",
   "./index.html",
@@ -15,15 +15,22 @@ self.addEventListener("install", function (event) {
   self.skipWaiting();
 });
 
+self.addEventListener("message", function (event) {
+  if (event && event.data && event.data.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener("activate", function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
       return Promise.all(
         keys.filter(function (k) { return k !== CACHE_NAME; }).map(function (k) { return caches.delete(k); })
       );
+    }).then(function () {
+      return self.clients.claim();
     })
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", function (event) {

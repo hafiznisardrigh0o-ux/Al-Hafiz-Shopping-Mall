@@ -1,7 +1,8 @@
 {
   "name": "Al Hafiz Shopping Mall — الحافظ شاپنگ مال",
   "short_name": "Al Hafiz Mall",
-  "description": "Multi-store shopping mall PWA with live shops, real-time sync, cart, and order management.",
+  "version": "0.1",
+  "description": "Multi-store shopping mall PWA (v0.1 -> v0.9 -> v1.0 release cycle) with live shops, real-time sync, and Update Now prompt.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
